@@ -1,0 +1,5 @@
+node_modules
+vxr_auth
+.env
+package-lock.json
+

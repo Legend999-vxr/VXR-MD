@@ -1,17 +1,29 @@
-const fun = require('./commands/fun');
-const group = require('./commands/group');
-const download = require('./commands/download');
+// --- VXR-MD MODULAR COMMAND ENGINE ---
+sock.ev.on('messages.upsert', async ({ messages }) => {
+    const m = messages[0];
+    if (!m.message || m.key.fromMe) return;
 
-sock.ev.on("messages.upsert", async (m) => {
-    const msg = m.messages[0];
-    const body = msg.message.conversation || msg.message.extendedTextMessage?.text || "";
-    const command = body.toLowerCase().split(" ")[0].replace("!", "");
-    const args = body.split(" ").slice(1);
-    const sender = msg.key.remoteJid;
+    const from = m.key.remoteJid;
+    const type = Object.keys(m.message)[0];
+    const body = (type === 'conversation') ? m.message.conversation : (type === 'extendedTextMessage') ? m.message.extendedTextMessage.text : (type === 'imageMessage') ? m.message.imageMessage.caption : '';
+    const prefix = "!"; // Your bot prefix
+    const isCmd = body.startsWith(prefix);
+    const command = isCmd ? body.slice(prefix.length).trim().split(/ +/).shift().toLowerCase() : "";
+    const args = body.trim().split(/ +/).slice(1);
+    const text = args.join(" ");
 
-    // Sharp Execution: The bot tries every module
-    await fun(sock, sender, command, args);
-    await group(sock, sender, command, args, msg);
-    await download(sock, sender, command, args);
+    if (isCmd) {
+        // Load modules dynamically
+        const download = require("./commands/download_js");
+        const vpn = require("./commands/vpn_js");
+        const group = require("./commands/group_js");
+        const fun = require("./commands/fun_js");
+
+        // Execute
+        await download(sock, m, command, text);
+        await vpn(sock, m, command, text);
+        await group(sock, m, command, text);
+        await fun(sock, m, command, text);
+    }
 });
 

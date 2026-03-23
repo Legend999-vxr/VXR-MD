@@ -1,5 +1,4 @@
 node_modules
-vxr_auth
+session
 .env
 package-lock.json
-

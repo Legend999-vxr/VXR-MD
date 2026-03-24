@@ -1,29 +1,40 @@
-// --- VXR-MD MODULAR COMMAND ENGINE ---
-sock.ev.on('messages.upsert', async ({ messages }) => {
-    const m = messages[0];
-    if (!m.message || m.key.fromMe) return;
+const { default: makeWASocket, useMultiFileAuthState, fetchLatestBaileysVersion, DisconnectReason } = require("@whiskeysockets/baileys");
+const pino = require("pino");
+const qrcode = require('qrcode-terminal');
 
-    const from = m.key.remoteJid;
-    const type = Object.keys(m.message)[0];
-    const body = (type === 'conversation') ? m.message.conversation : (type === 'extendedTextMessage') ? m.message.extendedTextMessage.text : (type === 'imageMessage') ? m.message.imageMessage.caption : '';
-    const prefix = "!"; // Your bot prefix
-    const isCmd = body.startsWith(prefix);
-    const command = isCmd ? body.slice(prefix.length).trim().split(/ +/).shift().toLowerCase() : "";
-    const args = body.trim().split(/ +/).slice(1);
-    const text = args.join(" ");
+async function startVXR() {
+    const { state, saveCreds } = await useMultiFileAuthState("session");
+    const { version } = await fetchLatestBaileysVersion();
 
-    if (isCmd) {
-        // Load modules dynamically
-        const download = require("./commands/download_js");
-        const vpn = require("./commands/vpn_js");
-        const group = require("./commands/group_js");
-        const fun = require("./commands/fun_js");
+    const sock = makeWASocket({
+        version,
+        auth: state,
+        printQRInTerminal: true, // Local backup
+        logger: pino({ level: "silent" }),
+        browser: ["VXR-MD", "Safari", "3.0.0"] // Standard for global pairing
+    });
 
-        // Execute
-        await download(sock, m, command, text);
-        await vpn(sock, m, command, text);
-        await group(sock, m, command, text);
-        await fun(sock, m, command, text);
-    }
-});
+    sock.ev.on("creds.update", saveCreds);
 
+    sock.ev.on("connection.update", (update) => {
+        const { connection, lastDisconnect, qr } = update;
+        if (qr) console.log("👉 SCAN QR OR USE YOUR PAIRING LINK NOW");
+        if (connection === "open") console.log("✅ VXR-MD CONNECTED 🚀");
+        if (connection === "close") {
+            const shouldReconnect = lastDisconnect.error?.output?.statusCode !== DisconnectReason.loggedOut;
+            if (shouldReconnect) startVXR();
+        }
+    });
+
+    // THE REACTION LOOP
+    sock.ev.on("messages.upsert", async ({ messages }) => {
+        const m = messages[0];
+        if (!m.message || m.key.fromMe) return;
+        const body = m.message.conversation || m.message.extendedTextMessage?.text || "";
+        
+        if (body.startsWith("!ping")) {
+            await sock.sendMessage(m.key.remoteJid, { text: "VXR-MD: Connection Stable ⚡" });
+        }
+    });
+}
+startVXR()F
